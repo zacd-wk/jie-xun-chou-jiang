@@ -287,7 +287,7 @@
     <!-- 已加入名單 -->
     <div class="card plain">
       <div class="count-row">
-        <span class="count-big"><span id="joinedCount">0</span><span class="of"> / <span id="expectedCount">10</span> 人</span></span>
+        <span class="count-big"><span id="joinedCount">0</span><span class="of"> / <span id="expectedCount">—</span> 人</span></span>
         <span class="count-note" id="countNote">已加入</span>
       </div>
       <div class="bar"><i id="joinBar"></i></div>
@@ -302,7 +302,7 @@
       <div class="row-label">預計人數</div>
       <div class="stepper">
         <button type="button" id="hostExpMinus" aria-label="人數減一">−</button>
-        <span class="num" id="hostExpNum">10</span>
+        <span class="num" id="hostExpNum">—</span>
         <button type="button" id="hostExpPlus" aria-label="人數加一">＋</button>
         <span class="unit">人</span>
       </div>
@@ -349,11 +349,8 @@
     "出發吧，新的故事正要開始。"
   ];
 
-  var BROKERS = [
-    "wss://broker.emqx.io:8084/mqtt",
-    "wss://broker.hivemq.com:8884/mqtt",
-    "wss://test.mosquitto.org:8081/mqtt"
-  ];
+  /* 固定只連一台 broker：所有手機在同一台才看得到彼此，不做輪替備援 */
+  var BROKER = "wss://broker.emqx.io:8084/mqtt";
   var MQTT_CDNS = [
     "https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js",
     "https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"
@@ -393,7 +390,8 @@
     myId: "u" + randStr(10),
     myName: "",
     joined: false,
-    expected: 10,
+    expected: null,      /* null = 尚未知道（等 meta），不可用預設值假裝或覆寫 */
+    metaKnown: false,    /* 主辦建房間/主動修改/收到 meta 後才為 true */
     createExpected: 10,
     people: {},          /* id -> {name, host} */
     phase: "waiting",    /* waiting | drawing | done */
@@ -401,7 +399,7 @@
     result: null,
     client: null,
     connected: false,
-    brokerIdx: 0,
+    leaving: false,
     everConnected: false,
     drawingLocally: false
   };
@@ -427,6 +425,7 @@
       $("joinBtn").textContent = "以主辦身分加入";
     }
     renderJoinCard();
+    renderHostExpected();
     renderPeople();
     renderStage();
   }
@@ -461,6 +460,7 @@
     state.isHost = true;
     state.myName = name.slice(0,16);
     state.expected = state.createExpected;
+    state.metaKnown = true;
     state.joined = true;
     state.people[state.myId] = {name:state.myName, host:true};
     try { history.replaceState(null, "", "?room=" + state.room + "&host=1"); } catch(e){}
@@ -520,6 +520,7 @@
     leaveRoom();
     state.room = ""; state.isHost = false; state.joined = false; state.myName = "";
     state.people = {}; state.phase = "waiting"; state.result = null; state.drawId = "";
+    state.expected = null; state.metaKnown = false; state.leaving = false;
     state.myId = "u" + randStr(10);
     try { history.replaceState(null, "", location.pathname); } catch(e){}
     showCreate();
@@ -528,17 +529,18 @@
 
   /* ---------- 主辦控制 ---------- */
   function renderHostExpected(){
-    $("hostExpNum").textContent = state.expected;
-    $("expectedCount").textContent = state.expected;
+    var label = state.expected == null ? "—" : state.expected;
+    $("hostExpNum").textContent = label;
+    $("expectedCount").textContent = label;
   }
-  $("hostExpMinus").addEventListener("click", function(){
-    state.expected = clampExpected(state.expected - 1);
+  function hostAdjustExpected(delta){
+    var base = state.expected == null ? 10 : state.expected;
+    state.expected = clampExpected(base + delta);
+    state.metaKnown = true;   /* 主辦主動修改，才允許 publish 新 meta */
     renderHostExpected(); renderPeople(); publishMeta();
-  });
-  $("hostExpPlus").addEventListener("click", function(){
-    state.expected = clampExpected(state.expected + 1);
-    renderHostExpected(); renderPeople(); publishMeta();
-  });
+  }
+  $("hostExpMinus").addEventListener("click", function(){ hostAdjustExpected(-1); });
+  $("hostExpPlus").addEventListener("click", function(){ hostAdjustExpected(1); });
 
   $("drawBtn").addEventListener("click", function(){ startDraw(false); });
   $("redrawBtn").addEventListener("click", function(){ startDraw(true); });
@@ -560,8 +562,10 @@
     $("redrawBtn").classList.toggle("hidden", state.phase !== "done");
     $("redrawBtn").disabled = n < 2 || !state.connected;
     $("clearBtn").classList.toggle("hidden", state.phase !== "done");
-    $("hostHint").textContent = !state.connected
-      ? "正在連線，連上後就能開始抽獎。"
+    $("hostHint").textContent = state.connFailed
+      ? "連線工具載入失敗，請確認網路後重新整理頁面。"
+      : !state.connected
+      ? "重新連線中，連上後就能開始抽獎。"
       : n < 2
         ? "至少要 2 人加入才能開始，目前 " + n + " 人。先把連結分享出去。"
         : state.phase === "done"
@@ -616,10 +620,15 @@
     });
     var n = ids.length;
     $("joinedCount").textContent = n;
-    $("expectedCount").textContent = state.expected;
+    $("expectedCount").textContent = state.expected == null ? "—" : state.expected;
     $("joinBar").style.width = Math.min(100, state.expected ? (n/state.expected)*100 : 0) + "%";
-    $("countNote").textContent = n >= state.expected ? "人到齊了" : "已加入，還差 " + (state.expected - n) + " 人";
+    $("countNote").textContent = state.expected == null
+      ? (n > 0 ? "已加入，正在同步預計人數…" : "正在同步房間資料…")
+      : n >= state.expected ? "人到齊了" : "已加入，還差 " + (state.expected - n) + " 人";
     $("chipsEmpty").classList.toggle("hidden", n > 0);
+    if (n === 0) $("chipsEmpty").textContent = state.connected
+      ? "還沒有人加入。把連結分享出去，大家加入後名字會出現在這裡。"
+      : "正在連線同步名單，稍等一下…";
 
     var box = $("chips");
     box.textContent = "";
@@ -822,13 +831,16 @@
     renderPeople();
   }
   function publishMeta(){
-    if (!state.isHost) return;
+    /* 只有知道正確人數（建房間帶入/主辦主動修改/收到 meta）才 publish，
+       載入或重連時絕不用預設值覆寫房間 meta */
+    if (!state.isHost || !state.metaKnown || state.expected == null) return;
     publish(topic("meta"),
       JSON.stringify({expected:state.expected, hostName:state.myName, ts:Date.now()}), true);
   }
   function publishResultRaw(payload){ publish(topic("result"), payload, true); }
 
   function leaveRoom(){
+    state.leaving = true;
     if (state.client){
       try {
         if (state.connected && state.joined)
@@ -849,44 +861,36 @@
         renderStage(); renderHostButtons();
         return;
       }
-      attemptBroker();
+      connectBroker();
     });
   }
 
-  function attemptBroker(){
-    var url = BROKERS[state.brokerIdx % BROKERS.length];
-    setConn("", "連線中…");
-    var client = window.mqtt.connect(url, {
+  function connectBroker(){
+    state.leaving = false;
+    setConn("", state.everConnected ? "重新連線中…" : "連線中…");
+    var client = window.mqtt.connect(BROKER, {
       clientId: "jiexun-" + state.myId + "-" + randStr(6),
       clean: true,
       connectTimeout: 8000,
-      reconnectPeriod: 2500,
+      reconnectPeriod: 2000,  /* 斷線自動重連同一台 broker */
       keepalive: 30,
       will: { topic: presenceTopic(state.myId), payload: "", qos: 1, retain: true }
     });
     state.client = client;
-    var settled = false;      /* 這次嘗試是否已連上 */
-    var dropCount = 0;
-
-    var failTimer = setTimeout(function(){
-      if (!settled){
-        try { client.end(true); } catch(e){}
-        if (state.client === client){
-          state.brokerIdx++;
-          toast("這條連線不順，自動換一條試試。");
-          attemptBroker();
-        }
-      }
-    }, 9000);
 
     client.on("connect", function(){
-      settled = true; dropCount = 0;
-      clearTimeout(failTimer);
+      if (state.client !== client || state.leaving) return;
       state.connected = true; state.everConnected = true;
       setConn("on", "已連線");
-      client.subscribe([topic("meta"), topic("result"), topic("presence/+")], {qos:1});
-      if (state.joined) publishPresence();
-      if (state.isHost && state.joined) publishMeta();
+      /* 每次（重新）連上都重新訂閱：參加者加入前也訂閱，先看到
+         正確預計人數與已加入名單；retained meta/presence 會在此送達 */
+      client.subscribe([topic("meta"), topic("result"), topic("presence/+")], {qos:1}, function(){
+        if (state.client !== client || state.leaving || !state.connected) return;
+        /* 訂閱完成後重新 publish 自己的 presence 與（主辦）meta，恢復同步 */
+        if (state.joined) publishPresence();
+        if (state.isHost && state.joined) publishMeta();
+        renderPeople(); renderStage(); renderHostButtons();
+      });
       renderPeople(); renderStage(); renderHostButtons();
     });
 
@@ -896,10 +900,14 @@
         if (!text) return;
         try {
           var meta = JSON.parse(text);
-          if (!state.isHost || !state.joined){
-            state.expected = clampExpected(meta.expected);
-            renderHostExpected(); renderPeople();
-          }
+          var exp = parseInt(meta.expected, 10);
+          if (isNaN(exp)) return;
+          /* 主辦已知道正確人數（建房間/主動修改）時以主辦為準，不被舊 meta 蓋掉；
+             其餘情況（含參加者加入前、主辦重新整理）收到 meta 即時更新顯示 */
+          if (state.isHost && state.metaKnown) return;
+          state.expected = clampExpected(exp);
+          state.metaKnown = true;
+          renderHostExpected(); renderPeople();
         } catch(e){}
         return;
       }
@@ -931,40 +939,20 @@
       }
     });
 
-    client.on("reconnect", function(){
+    function onDisconnected(){
+      if (state.client !== client || state.leaving) return;
       state.connected = false;
       setConn("", "重新連線中…");
-      renderHostButtons();
-      dropCount++;
-      if (settled && dropCount >= 6 && state.client === client){
-        /* 這台 broker 一直連不回來，換下一台 */
-        try { client.end(true); } catch(e){}
-        state.brokerIdx++;
-        toast("連線中斷，自動換一條連線。");
-        attemptBroker();
-      }
-    });
-    client.on("offline", function(){
-      state.connected = false;
-      setConn("", "重新連線中…");
-      renderHostButtons();
-    });
+      renderPeople(); renderHostButtons();
+      if (state.phase === "waiting") renderStage();
+    }
+    client.on("reconnect", onDisconnected);
+    client.on("offline", onDisconnected);
+    client.on("close", onDisconnected);
     client.on("error", function(){
-      if (!settled){
-        clearTimeout(failTimer);
-        try { client.end(true); } catch(e){}
-        if (state.client === client){
-          state.brokerIdx++;
-          attemptBroker();
-        }
-      }
-    });
-    client.on("close", function(){
-      if (state.client === client && state.connected){
-        state.connected = false;
+      /* 不換 broker、不結束 client：mqtt.js 會自動重連同一台 */
+      if (state.client === client && !state.leaving && !state.connected)
         setConn("", "重新連線中…");
-        renderHostButtons();
-      }
     });
   }
 
