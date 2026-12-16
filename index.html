@@ -1,0 +1,982 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>結訓抽獎</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet" />
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  :root{
+    --bg:#060b18; --bg2:#0a1428; --card:rgba(13,24,48,.82); --card2:rgba(16,30,58,.9);
+    --line:rgba(255,140,40,.45); --line-soft:rgba(140,170,220,.22);
+    --ink:#f4f7ff; --muted:#a9bce0; --faint:#7e93bd;
+    --orange:#ff8c28; --orange2:#ffb35c; --cyan:#38d6e8; --brown:#3a1e05;
+    --ok:#3ee6a8; --bad:#ff7a7a;
+    --radius:20px;
+  }
+  html,body{margin:0;padding:0;}
+  body{
+    font-family:"Noto Sans TC",system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;
+    color:var(--ink); min-height:100dvh; overflow-x:hidden;
+    background:
+      radial-gradient(560px 420px at -10% 18%, rgba(56,214,232,.16), transparent 65%),
+      radial-gradient(640px 460px at 112% -6%, rgba(255,140,40,.20), transparent 65%),
+      linear-gradient(165deg,#081226 0%, var(--bg) 52%, #04070f 100%);
+    padding-bottom:max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));
+  }
+  .bg-paws{position:fixed; inset:0; pointer-events:none; overflow:hidden; z-index:0;}
+  .bg-paws svg{position:absolute; color:#ffffff; opacity:.045;}
+  .bg-paws .p1{width:210px; left:-60px; top:16%; transform:rotate(-18deg);}
+  .bg-paws .p2{width:150px; right:-44px; top:38%; transform:rotate(22deg); color:var(--orange); opacity:.07;}
+  .bg-paws .p3{width:110px; left:6%; bottom:4%; transform:rotate(14deg); color:var(--cyan); opacity:.06;}
+  .bg-paws .p4{width:86px; right:12%; bottom:16%; transform:rotate(-24deg);}
+  main{position:relative; z-index:1; max-width:640px; margin:0 auto; padding:26px 18px 44px;}
+  h1,h2{font-family:"Noto Serif TC",serif; margin:0;}
+  .hero{text-align:center; padding:10px 0 4px;}
+  .hero-paw{
+    width:104px; height:104px; margin:0 auto 14px; border-radius:50%;
+    display:grid; place-items:center; color:var(--orange);
+    background:radial-gradient(circle at 50% 38%, rgba(255,140,40,.28), rgba(255,140,40,.05) 70%);
+    border:1.5px dashed var(--line);
+  }
+  .hero-paw svg{width:58px; height:58px;}
+  .hero h1{font-size:clamp(34px,9vw,46px); font-weight:900; letter-spacing:.04em;}
+  .hero h1 .accent{color:var(--orange);}
+  .hero .sub{color:var(--muted); font-size:16px; line-height:1.65; margin:10px auto 0; max-width:30em;}
+  .card{
+    background:var(--card); border:1.5px dashed var(--line); border-radius:var(--radius);
+    padding:20px 18px; margin-top:18px; backdrop-filter:blur(6px);
+  }
+  .card.plain{border-color:var(--line-soft); border-style:solid;}
+  .card h2{font-size:21px; font-weight:900; letter-spacing:.03em;}
+  .card .desc{color:var(--muted); font-size:14.5px; line-height:1.7; margin:8px 0 0;}
+  label.field{display:block; margin-top:18px;}
+  label.field .lab{display:block; font-weight:700; font-size:15px; margin-bottom:8px;}
+  label.field .hint{display:block; color:var(--faint); font-size:13px; margin-top:6px; line-height:1.55;}
+  input[type="text"]{
+    width:100%; min-height:52px; padding:12px 16px; font-size:17px; color:var(--ink);
+    background:rgba(6,12,26,.75); border:1.5px solid var(--line-soft); border-radius:14px; outline:none;
+    font-family:inherit;
+  }
+  input[type="text"]:focus{border-color:var(--orange);}
+  input[type="text"]::placeholder{color:#5f76a3;}
+  input.invalid{border-color:var(--bad); animation:nudge .3s ease;}
+  @keyframes nudge{25%{transform:translateX(-4px);}75%{transform:translateX(4px);}}
+  .stepper{display:flex; align-items:center; gap:14px;}
+  .stepper button{
+    width:52px; height:52px; flex:0 0 52px; border-radius:50%; font-size:26px; line-height:1;
+    background:var(--card2); color:var(--ink); border:1.5px solid var(--line); cursor:pointer; font-family:inherit;
+  }
+  .stepper button:active{transform:scale(.94);}
+  .stepper .num{
+    flex:1; text-align:center; font-size:32px; font-weight:900; padding:8px 0;
+    background:rgba(6,12,26,.75); border:1.5px solid var(--line-soft); border-radius:14px; min-height:56px;
+    display:grid; place-items:center;
+  }
+  .stepper .unit{color:var(--muted); font-size:15px; font-weight:700;}
+  .btn{
+    display:flex; align-items:center; justify-content:center; gap:8px; width:100%;
+    min-height:56px; padding:14px 20px; margin-top:20px; border-radius:999px; cursor:pointer;
+    font-family:inherit; font-size:18px; font-weight:900; letter-spacing:.05em;
+    color:var(--orange2); background:linear-gradient(180deg,#4a2708,var(--brown));
+    border:2px solid var(--orange); transition:transform .12s ease, opacity .12s ease;
+  }
+  .btn:active{transform:scale(.98);}
+  .btn:disabled{opacity:.42; cursor:not-allowed;}
+  .btn.cyan{color:#bdf3fb; background:linear-gradient(180deg,#0b3540,#07222a); border-color:var(--cyan);}
+  .btn.ghost{
+    min-height:46px; font-size:15px; color:var(--muted); background:transparent;
+    border:1.5px solid var(--line-soft); margin-top:12px; letter-spacing:.02em;
+  }
+  .btn.small{width:auto; min-height:48px; padding:10px 22px; margin-top:0; font-size:16px; flex:0 0 auto;}
+  .steps{display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:18px;}
+  .steps div{
+    background:rgba(10,20,40,.66); border:1px solid var(--line-soft); border-radius:14px;
+    padding:12px 10px; text-align:center; color:var(--muted); font-size:13.5px; line-height:1.6;
+  }
+  .steps b{display:block; color:var(--orange2); font-size:19px; margin-bottom:2px;}
+  .topbar{display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;}
+  .room-chip{
+    display:inline-flex; align-items:center; gap:7px; padding:8px 14px; border-radius:999px;
+    background:rgba(10,20,40,.8); border:1px solid var(--line-soft); font-size:14px; color:var(--muted);
+  }
+  .room-chip b{color:var(--ink); letter-spacing:.14em; font-size:15px;}
+  .conn{display:inline-flex; align-items:center; gap:7px; font-size:13.5px; color:var(--muted); padding:8px 4px;}
+  .conn .dot{width:10px; height:10px; border-radius:50%; background:#e8b13c; flex:0 0 10px;}
+  .conn.on .dot{background:var(--ok); box-shadow:0 0 10px rgba(62,230,168,.8);}
+  .conn.off .dot{background:var(--bad);}
+  .share-row{display:flex; gap:10px; margin-top:14px;}
+  .share-row input{flex:1; min-width:0; font-size:14px; min-height:48px; padding:10px 13px;}
+  .count-row{display:flex; align-items:baseline; gap:10px; margin-top:6px; flex-wrap:wrap;}
+  .count-big{font-size:44px; font-weight:900; line-height:1;}
+  .count-big .of{font-size:22px; color:var(--faint); font-weight:700;}
+  .count-note{color:var(--muted); font-size:14.5px;}
+  .bar{height:10px; border-radius:99px; background:rgba(140,170,220,.16); margin-top:14px; overflow:hidden;}
+  .bar i{display:block; height:100%; width:0%; border-radius:99px; transition:width .45s ease;
+    background:linear-gradient(90deg,var(--cyan),var(--orange));}
+  .chips{display:flex; flex-wrap:wrap; gap:9px; margin-top:16px;}
+  .chip{
+    display:inline-flex; align-items:center; gap:7px; padding:9px 15px; border-radius:999px;
+    background:#101f3e; border:1px solid var(--line-soft); font-size:15px; font-weight:500;
+    animation:pop .35s ease;
+  }
+  .chip svg{width:15px; height:15px; color:var(--orange);}
+  .chip.me{background:#f4f7ff; color:#0a1428; border-color:#f4f7ff; font-weight:700;}
+  .chip .tag{font-size:11.5px; color:var(--cyan); font-weight:700;}
+  .chip.me .tag{color:#c45f00;}
+  @keyframes pop{from{transform:scale(.7); opacity:0;}}
+  .empty{color:var(--faint); font-size:14.5px; margin-top:14px; line-height:1.65;}
+  .stage{text-align:center; padding:28px 18px 24px;}
+  .stage-paw{
+    width:132px; height:132px; margin:0 auto; border-radius:50%; display:grid; place-items:center;
+    color:var(--orange); border:1.5px dashed var(--line);
+    background:radial-gradient(circle at 50% 38%, rgba(255,140,40,.30), rgba(255,140,40,.04) 72%);
+  }
+  .stage-paw svg{width:74px; height:74px;}
+  .stage-paw.shaking{animation:shake .16s ease-in-out infinite;}
+  @keyframes shake{
+    0%,100%{transform:rotate(-7deg) translateY(0);}
+    25%{transform:rotate(6deg) translateY(-5px);}
+    50%{transform:rotate(-5deg) translateY(3px);}
+    75%{transform:rotate(7deg) translateY(-3px);}
+  }
+  .stage-paw.win{color:#ffd27a; border-color:#ffd27a; animation:winpulse 1s ease infinite alternate;}
+  @keyframes winpulse{from{transform:scale(1);}to{transform:scale(1.07);}}
+  .stage-status{font-size:19px; font-weight:700; margin-top:18px; line-height:1.55; min-height:1.55em;}
+  .stage-name{font-family:"Noto Serif TC",serif; font-size:clamp(30px,8.5vw,42px); font-weight:900; margin-top:6px; min-height:1.25em; word-break:break-word;}
+  .stage-name .accent{color:var(--orange);}
+  .fortune{
+    margin:18px auto 0; max-width:26em; color:#ffe3c2; font-size:17px; line-height:1.8;
+    border-top:1px dashed var(--line-soft); padding-top:16px; display:none;
+  }
+  .fortune.show{display:block; animation:fadein .7s ease;}
+  @keyframes fadein{from{opacity:0; transform:translateY(8px);}}
+  .host-ctrl .stepper{margin-top:4px;}
+  .host-ctrl .stepper button{width:46px; height:46px; flex-basis:46px; font-size:22px;}
+  .host-ctrl .stepper .num{font-size:24px; min-height:48px;}
+  .row-label{font-weight:700; font-size:15px; margin:18px 0 10px;}
+  .toast{
+    position:fixed; left:50%; bottom:calc(26px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));
+    transform:translate(-50%,20px); z-index:50; max-width:min(92vw,480px);
+    background:#f4f7ff; color:#0a1428; font-weight:700; font-size:15px; line-height:1.55;
+    padding:13px 20px; border-radius:14px; box-shadow:0 14px 40px rgba(0,0,0,.5);
+    opacity:0; pointer-events:none; transition:opacity .25s ease, transform .25s ease; text-align:center;
+  }
+  .toast.show{opacity:1; transform:translate(-50%,0);}
+  #fx{position:fixed; inset:0; z-index:40; pointer-events:none; display:none;}
+  .foot{text-align:center; margin-top:26px;}
+  .foot button{
+    background:none; border:none; color:var(--faint); font-family:inherit; font-size:14px;
+    min-height:44px; padding:10px 16px; cursor:pointer; text-decoration:underline; text-underline-offset:3px;
+  }
+  .hidden{display:none !important;}
+  @media (prefers-reduced-motion: reduce){
+    .stage-paw.shaking{animation-duration:.5s;}
+    .chip,.fortune.show{animation:none;}
+  }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <g id="pawShape" fill="currentColor">
+      <ellipse cx="50" cy="66" rx="21" ry="16"/>
+      <ellipse cx="22" cy="44" rx="9" ry="12" transform="rotate(-18 22 44)"/>
+      <ellipse cx="40" cy="30" rx="9.5" ry="13" transform="rotate(-6 40 30)"/>
+      <ellipse cx="61" cy="30" rx="9.5" ry="13" transform="rotate(6 61 30)"/>
+      <ellipse cx="79" cy="44" rx="9" ry="12" transform="rotate(18 79 44)"/>
+    </g>
+  </defs>
+</svg>
+
+<div class="bg-paws" aria-hidden="true">
+  <svg class="p1" viewBox="0 0 100 100"><use href="#pawShape"/></svg>
+  <svg class="p2" viewBox="0 0 100 100"><use href="#pawShape"/></svg>
+  <svg class="p3" viewBox="0 0 100 100"><use href="#pawShape"/></svg>
+  <svg class="p4" viewBox="0 0 100 100"><use href="#pawShape"/></svg>
+</div>
+
+<main>
+  <!-- ===== 建立房間（主辦） ===== -->
+  <section id="screenCreate">
+    <div class="hero">
+      <div class="hero-paw"><svg viewBox="0 0 100 100"><use href="#pawShape"/></svg></div>
+      <h1>結訓<span class="accent">抽獎</span></h1>
+      <p class="sub">一條連結全場共用。大家在自己手機加入，主辦按下抽獎的當下才隨機決定中獎者，全場同時揭曉。</p>
+    </div>
+
+    <div class="card">
+      <h2>建立抽獎房間</h2>
+      <p class="desc">填好預計人數與你的暱稱，建立後把連結分享給大家。主辦也會一起參加抽獎。</p>
+
+      <label class="field">
+        <span class="lab">預計人數</span>
+        <span class="stepper">
+          <button type="button" id="expMinus" aria-label="人數減一">−</button>
+          <span class="num" id="expNum">10</span>
+          <button type="button" id="expPlus" aria-label="人數加一">＋</button>
+          <span class="unit">人</span>
+        </span>
+        <span class="hint">2–99 人。不用等全到齊，人數夠了就能開始抽。</span>
+      </label>
+
+      <label class="field">
+        <span class="lab">你的暱稱</span>
+        <input type="text" id="hostName" maxlength="16" placeholder="例如：阿哲" autocomplete="off" />
+        <span class="hint">大家會看到這個名字，用暱稱就好，不用全名。</span>
+      </label>
+
+      <button type="button" class="btn" id="createBtn">建立房間</button>
+    </div>
+
+    <div class="steps" aria-hidden="true">
+      <div><b>1</b>分享連結<br/>大家加入</div>
+      <div><b>2</b>主辦按下<br/>開始抽獎</div>
+      <div><b>3</b>全場同時<br/>揭曉結果</div>
+    </div>
+  </section>
+
+  <!-- ===== 房間（主辦 / 參加者共用） ===== -->
+  <section id="screenRoom" class="hidden">
+    <div class="hero" style="padding-top:2px;">
+      <h1 style="font-size:clamp(28px,7.5vw,38px);">結訓<span class="accent">抽獎</span></h1>
+    </div>
+
+    <div class="topbar" style="margin-top:14px;">
+      <span class="room-chip">房間代碼 <b id="roomCode">------</b></span>
+      <span class="conn" id="connState"><span class="dot"></span><span id="connText">連線中…</span></span>
+    </div>
+
+    <!-- 主辦：分享連結 -->
+    <div class="card hidden" id="shareCard">
+      <h2>把連結分享給大家</h2>
+      <p class="desc">大家打開同一條連結，輸入暱稱就能加入，不用手打代碼。</p>
+      <div class="share-row">
+        <input type="text" id="shareLink" readonly aria-label="分享連結" />
+        <button type="button" class="btn small" id="copyBtn">複製連結</button>
+      </div>
+      <p class="desc" style="font-size:13px;">在 GitHub Pages 上打開這頁時，上面就是要分享給大家的連結。</p>
+    </div>
+
+    <!-- 加入 -->
+    <div class="card hidden" id="joinCard">
+      <h2 id="joinTitle">加入抽獎</h2>
+      <p class="desc" id="joinDesc">輸入暱稱加入，等主辦按下抽獎，大家會同時看到結果。</p>
+      <label class="field">
+        <span class="lab">你的暱稱</span>
+        <input type="text" id="joinName" maxlength="16" placeholder="例如：小美" autocomplete="off" />
+        <span class="hint">用暱稱就好，不用全名。</span>
+      </label>
+      <button type="button" class="btn" id="joinBtn">加入</button>
+    </div>
+
+    <!-- 舞台：等待 / 搖晃 / 揭曉 -->
+    <div class="card stage" id="stageCard">
+      <div class="stage-paw" id="stagePaw"><svg viewBox="0 0 100 100"><use href="#pawShape"/></svg></div>
+      <div class="stage-status" id="stageStatus" aria-live="polite">等待大家加入…</div>
+      <div class="stage-name" id="stageName" aria-live="polite"></div>
+      <p class="fortune" id="fortuneText"></p>
+    </div>
+
+    <!-- 已加入名單 -->
+    <div class="card plain">
+      <div class="count-row">
+        <span class="count-big"><span id="joinedCount">0</span><span class="of"> / <span id="expectedCount">10</span> 人</span></span>
+        <span class="count-note" id="countNote">已加入</span>
+      </div>
+      <div class="bar"><i id="joinBar"></i></div>
+      <div class="chips" id="chips"></div>
+      <p class="empty" id="chipsEmpty">還沒有人加入。把連結分享出去，大家加入後名字會出現在這裡。</p>
+    </div>
+
+    <!-- 主辦控制 -->
+    <div class="card host-ctrl hidden" id="hostCard">
+      <h2>主辦控制</h2>
+      <p class="desc" id="hostHint">至少 2 人加入就能開始，不用等全到齊。按下抽獎的當下才隨機決定中獎者。</p>
+      <div class="row-label">預計人數</div>
+      <div class="stepper">
+        <button type="button" id="hostExpMinus" aria-label="人數減一">−</button>
+        <span class="num" id="hostExpNum">10</span>
+        <button type="button" id="hostExpPlus" aria-label="人數加一">＋</button>
+        <span class="unit">人</span>
+      </div>
+      <button type="button" class="btn" id="drawBtn" disabled>開始抽獎</button>
+      <button type="button" class="btn cyan hidden" id="redrawBtn">再抽一次</button>
+      <button type="button" class="btn ghost hidden" id="clearBtn">清除結果，回到等待</button>
+    </div>
+
+    <!-- 已加入者的小操作 -->
+    <div class="foot hidden" id="meFoot">
+      <button type="button" id="renameBtn">改暱稱</button>
+    </div>
+    <div class="foot">
+      <button type="button" id="newRoomBtn">建立新的抽獎房間</button>
+    </div>
+  </section>
+</main>
+
+<canvas id="fx" aria-hidden="true"></canvas>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(function(){
+  "use strict";
+
+  var FORTUNES = [
+    "結訓不是結束，是新的開始。",
+    "帶著學到的本事，勇敢往前走。",
+    "明天開始，各自精彩。",
+    "好工作在等你，先抽個好運。",
+    "這段努力沒有白費，下一站會看見。",
+    "相信自己，你已經準備好了。",
+    "路還很長，腳步穩穩的就好。",
+    "遇到挫折別怕，那是成長的證明。",
+    "把學到的用出來，就是你的本事。",
+    "新的生活開始了，勇敢一點。",
+    "面試順利，offer 早日到手。",
+    "不用跟別人比，照自己的步調前進。",
+    "這段日子辛苦了，你做得很好。",
+    "願下一份工作，遇見好同事、好主管。",
+    "夢想不遠，一步一步靠近它。",
+    "保持好奇，世界還有很多機會。",
+    "願你工作順心，生活也開心。",
+    "出發吧，新的故事正要開始。"
+  ];
+
+  var BROKERS = [
+    "wss://broker.emqx.io:8084/mqtt",
+    "wss://broker.hivemq.com:8884/mqtt",
+    "wss://test.mosquitto.org:8081/mqtt"
+  ];
+  var MQTT_CDNS = [
+    "https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js",
+    "https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"
+  ];
+  var MQTT_SRI = "sha384-u4uqeACkFcoKl57rBQJHVGDd1pqhW4w8X3WjTu1ZksPdxoLqdt34jpoNkJisE25W";
+
+  function $(id){ return document.getElementById(id); }
+  function randStr(n){
+    var chars = "abcdefghjkmnpqrstuvwxyz23456789", out = "";
+    var buf = new Uint32Array(n);
+    if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(buf);
+    else for (var i=0;i<n;i++) buf[i] = Math.floor(Math.random()*4294967296);
+    for (var j=0;j<n;j++) out += chars[buf[j] % chars.length];
+    return out;
+  }
+  function randInt(max){ /* 0 .. max-1 */
+    if (window.crypto && crypto.getRandomValues){
+      var b = new Uint32Array(1); crypto.getRandomValues(b);
+      return b[0] % max;
+    }
+    return Math.floor(Math.random()*max);
+  }
+  function clampExpected(n){ n = parseInt(n,10); if (isNaN(n)) n = 10; return Math.max(2, Math.min(99, n)); }
+
+  var toastTimer = null;
+  function toast(msg){
+    var t = $("toast"); t.textContent = msg; t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ t.classList.remove("show"); }, 3200);
+  }
+
+  /* ---------- 狀態 ---------- */
+  var params = new URLSearchParams(location.search);
+  var state = {
+    room: (params.get("room") || "").trim().toLowerCase(),
+    isHost: params.get("host") === "1",
+    myId: "u" + randStr(10),
+    myName: "",
+    joined: false,
+    expected: 10,
+    createExpected: 10,
+    people: {},          /* id -> {name, host} */
+    phase: "waiting",    /* waiting | drawing | done */
+    drawId: "",
+    result: null,
+    client: null,
+    connected: false,
+    brokerIdx: 0,
+    everConnected: false,
+    drawingLocally: false
+  };
+
+  function topic(kind){ return "jiexun-draw/v1/" + state.room + "/" + kind; }
+  function presenceTopic(id){ return topic("presence/" + id); }
+
+  /* ---------- 畫面切換 ---------- */
+  function showCreate(){
+    $("screenCreate").classList.remove("hidden");
+    $("screenRoom").classList.add("hidden");
+  }
+  function showRoom(){
+    $("screenCreate").classList.add("hidden");
+    $("screenRoom").classList.remove("hidden");
+    $("roomCode").textContent = state.room.toUpperCase();
+    $("shareCard").classList.toggle("hidden", !state.isHost);
+    $("hostCard").classList.toggle("hidden", !state.isHost);
+    if (state.isHost){
+      $("shareLink").value = shareUrl();
+      $("joinTitle").textContent = "主辦加入";
+      $("joinDesc").textContent = "輸入你的暱稱加入房間，大家到齊後就能開始抽獎。";
+      $("joinBtn").textContent = "以主辦身分加入";
+    }
+    renderJoinCard();
+    renderPeople();
+    renderStage();
+  }
+  function shareUrl(){
+    var base = location.origin + location.pathname;
+    return base + "?room=" + encodeURIComponent(state.room);
+  }
+  function renderJoinCard(){
+    $("joinCard").classList.toggle("hidden", state.joined);
+    $("meFoot").classList.toggle("hidden", !state.joined);
+  }
+
+  /* ---------- 建立房間 ---------- */
+  function renderCreateExpected(){ $("expNum").textContent = state.createExpected; }
+  $("expMinus").addEventListener("click", function(){
+    state.createExpected = clampExpected(state.createExpected - 1); renderCreateExpected();
+  });
+  $("expPlus").addEventListener("click", function(){
+    state.createExpected = clampExpected(state.createExpected + 1); renderCreateExpected();
+  });
+  renderCreateExpected();
+
+  $("createBtn").addEventListener("click", function(){
+    var name = $("hostName").value.trim();
+    if (!name){
+      $("hostName").classList.remove("invalid"); void $("hostName").offsetWidth;
+      $("hostName").classList.add("invalid"); $("hostName").focus();
+      toast("先填你的暱稱，大家才知道主辦是誰。");
+      return;
+    }
+    state.room = randStr(8);
+    state.isHost = true;
+    state.myName = name.slice(0,16);
+    state.expected = state.createExpected;
+    state.joined = true;
+    state.people[state.myId] = {name:state.myName, host:true};
+    try { history.replaceState(null, "", "?room=" + state.room + "&host=1"); } catch(e){}
+    showRoom();
+    toast("房間建立好了，把連結分享給大家。");
+    connectMQTT();
+  });
+  $("hostName").addEventListener("keydown", function(e){ if (e.key === "Enter") $("createBtn").click(); });
+
+  /* ---------- 加入 / 改暱稱 ---------- */
+  $("joinBtn").addEventListener("click", function(){
+    var name = $("joinName").value.trim();
+    if (!name){
+      $("joinName").classList.remove("invalid"); void $("joinName").offsetWidth;
+      $("joinName").classList.add("invalid"); $("joinName").focus();
+      toast("先填你的暱稱，大家才看得到你加入了。");
+      return;
+    }
+    state.myName = name.slice(0,16);
+    state.joined = true;
+    renderJoinCard();
+    publishPresence();
+    if (state.isHost) publishMeta();
+    renderPeople(); renderStage();
+    toast(state.connected ? "加入成功，等主辦開始抽獎。" : "已加入，正在連線，連上後大家就看得到你。");
+  });
+  $("joinName").addEventListener("keydown", function(e){ if (e.key === "Enter") $("joinBtn").click(); });
+
+  $("renameBtn").addEventListener("click", function(){
+    $("joinName").value = state.myName;
+    $("joinTitle").textContent = "改暱稱";
+    $("joinDesc").textContent = "改好後按加入，名單上的名字會跟著更新。";
+    $("joinBtn").textContent = "更新暱稱";
+    $("joinCard").classList.remove("hidden");
+    $("joinCard").scrollIntoView({behavior:"smooth", block:"center"});
+    $("joinName").focus();
+  });
+
+  /* ---------- 複製連結 ---------- */
+  $("copyBtn").addEventListener("click", function(){
+    var input = $("shareLink");
+    input.value = shareUrl();
+    function done(){ toast("連結複製好了，貼到群組分享給大家。"); }
+    function fallback(){
+      input.focus(); input.select();
+      try {
+        if (document.execCommand("copy")) { done(); return; }
+      } catch(e){}
+      toast("已選取連結，長按或按複製就能分享。");
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(input.value).then(done, fallback);
+    } else fallback();
+  });
+
+  $("newRoomBtn").addEventListener("click", function(){
+    leaveRoom();
+    state.room = ""; state.isHost = false; state.joined = false; state.myName = "";
+    state.people = {}; state.phase = "waiting"; state.result = null; state.drawId = "";
+    state.myId = "u" + randStr(10);
+    try { history.replaceState(null, "", location.pathname); } catch(e){}
+    showCreate();
+    window.scrollTo(0,0);
+  });
+
+  /* ---------- 主辦控制 ---------- */
+  function renderHostExpected(){
+    $("hostExpNum").textContent = state.expected;
+    $("expectedCount").textContent = state.expected;
+  }
+  $("hostExpMinus").addEventListener("click", function(){
+    state.expected = clampExpected(state.expected - 1);
+    renderHostExpected(); renderPeople(); publishMeta();
+  });
+  $("hostExpPlus").addEventListener("click", function(){
+    state.expected = clampExpected(state.expected + 1);
+    renderHostExpected(); renderPeople(); publishMeta();
+  });
+
+  $("drawBtn").addEventListener("click", function(){ startDraw(false); });
+  $("redrawBtn").addEventListener("click", function(){ startDraw(true); });
+  $("clearBtn").addEventListener("click", function(){
+    if (!state.connected){ toast("還沒連上線，稍等一下再試。"); return; }
+    publishResultRaw("");
+    state.phase = "waiting"; state.result = null; state.drawId = "";
+    renderStage(); renderHostButtons();
+    toast("結果清除了，回到等待狀態。");
+  });
+
+  function renderHostButtons(){
+    if (!state.isHost) return;
+    var n = Object.keys(state.people).length;
+    var drawing = state.phase === "drawing";
+    $("drawBtn").classList.toggle("hidden", state.phase === "done");
+    $("drawBtn").disabled = drawing || n < 2 || !state.connected;
+    $("drawBtn").textContent = drawing ? "抽獎中…" : "開始抽獎";
+    $("redrawBtn").classList.toggle("hidden", state.phase !== "done");
+    $("redrawBtn").disabled = n < 2 || !state.connected;
+    $("clearBtn").classList.toggle("hidden", state.phase !== "done");
+    $("hostHint").textContent = !state.connected
+      ? "正在連線，連上後就能開始抽獎。"
+      : n < 2
+        ? "至少要 2 人加入才能開始，目前 " + n + " 人。先把連結分享出去。"
+        : state.phase === "done"
+          ? "這一輪揭曉了。可以再抽一次，或清除結果回到等待。"
+          : "目前 " + n + " 人加入，可以開始了，不用等全到齊。按下抽獎的當下才隨機決定中獎者。";
+  }
+
+  function startDraw(isRedraw){
+    var ids = Object.keys(state.people);
+    if (!state.connected){ toast("還沒連上線，稍等一下再按。"); return; }
+    if (ids.length < 2){ toast("至少要 2 人加入才能抽獎，目前 " + ids.length + " 人。"); return; }
+    if (state.phase === "drawing"){ toast("正在抽獎中，等這一輪揭曉。"); return; }
+
+    function begin(){
+      state.drawId = randStr(10);
+      state.phase = "drawing"; state.result = null; state.drawingLocally = true;
+      publishResultRaw(JSON.stringify({phase:"drawing", drawId:state.drawId, ts:Date.now()}));
+      renderStage(); renderHostButtons();
+      cycleNames(1600, function(){
+        /* 按下抽獎後才在此刻隨機決定，不事先固定 */
+        var currentIds = Object.keys(state.people);
+        if (!currentIds.length) currentIds = ids;
+        var winnerId = currentIds[randInt(currentIds.length)];
+        var winnerName = (state.people[winnerId] && state.people[winnerId].name) || "幸運兒";
+        var fortune = FORTUNES[randInt(FORTUNES.length)];
+        var payload = {
+          phase:"done", drawId:state.drawId,
+          winnerId:winnerId, winnerName:winnerName, fortune:fortune, ts:Date.now()
+        };
+        publishResultRaw(JSON.stringify(payload));
+        state.drawingLocally = false;
+        applyResult(payload);
+      });
+    }
+
+    if (isRedraw){
+      /* 先清除 retained 結果，再重新抽 */
+      publishResultRaw("");
+      state.phase = "waiting"; state.result = null;
+      renderStage(); renderHostButtons();
+      toast("清除上一輪結果，重新抽獎。");
+      setTimeout(begin, 400);
+    } else begin();
+  }
+
+  /* ---------- 名單渲染（textContent 防注入） ---------- */
+  function renderPeople(){
+    var ids = Object.keys(state.people).sort(function(a,b){
+      var pa = state.people[a], pb = state.people[b];
+      if (!!pb.host !== !!pa.host) return pb.host ? 1 : -1;
+      return String(pa.name).localeCompare(String(pb.name), "zh-Hant");
+    });
+    var n = ids.length;
+    $("joinedCount").textContent = n;
+    $("expectedCount").textContent = state.expected;
+    $("joinBar").style.width = Math.min(100, state.expected ? (n/state.expected)*100 : 0) + "%";
+    $("countNote").textContent = n >= state.expected ? "人到齊了" : "已加入，還差 " + (state.expected - n) + " 人";
+    $("chipsEmpty").classList.toggle("hidden", n > 0);
+
+    var box = $("chips");
+    box.textContent = "";
+    ids.forEach(function(id){
+      var p = state.people[id];
+      var chip = document.createElement("span");
+      chip.className = "chip" + (id === state.myId ? " me" : "");
+      var svg = document.createElementNS("http://www.w3.org/2000/svg","svg");
+      svg.setAttribute("viewBox","0 0 100 100");
+      var use = document.createElementNS("http://www.w3.org/2000/svg","use");
+      use.setAttribute("href","#pawShape");
+      svg.appendChild(use);
+      chip.appendChild(svg);
+      var nameSpan = document.createElement("span");
+      nameSpan.textContent = p.name;
+      chip.appendChild(nameSpan);
+      if (p.host){
+        var tag = document.createElement("span");
+        tag.className = "tag"; tag.textContent = "主辦";
+        chip.appendChild(tag);
+      }
+      if (id === state.myId){
+        var me = document.createElement("span");
+        me.className = "tag"; me.textContent = "你";
+        chip.appendChild(me);
+      }
+      box.appendChild(chip);
+    });
+    renderHostButtons();
+    if (state.phase === "waiting") renderStage();
+  }
+
+  /* ---------- 舞台渲染 ---------- */
+  var cycleTimer = null;
+  function stopCycle(){ if (cycleTimer){ clearInterval(cycleTimer); cycleTimer = null; } }
+  function cycleNames(duration, done){
+    stopCycle();
+    var names = Object.keys(state.people).map(function(id){ return state.people[id].name; });
+    if (!names.length) names = ["…"];
+    var i = randInt(names.length);
+    $("stageName").textContent = names[i];
+    cycleTimer = setInterval(function(){
+      i = (i + 1 + randInt(Math.max(1, names.length - 1))) % names.length;
+      $("stageName").textContent = names[i];
+    }, 110);
+    setTimeout(function(){ stopCycle(); if (done) done(); }, duration);
+  }
+
+  function personalFortune(drawId){
+    var s = drawId + ":" + state.myId, h = 0;
+    for (var i=0;i<s.length;i++) h = (h*31 + s.charCodeAt(i)) >>> 0;
+    return FORTUNES[h % FORTUNES.length];
+  }
+
+  function renderStage(){
+    var paw = $("stagePaw"), status = $("stageStatus"), nameEl = $("stageName"), fortune = $("fortuneText");
+    paw.classList.remove("shaking","win");
+    fortune.classList.remove("show"); fortune.textContent = "";
+
+    if (state.phase === "drawing"){
+      paw.classList.add("shaking");
+      status.textContent = "抽獎中，好運正在路上…";
+      if (!cycleTimer) cycleNames(1600, null);
+      return;
+    }
+    stopCycle();
+
+    if (state.phase === "done" && state.result){
+      var r = state.result;
+      var iWon = state.joined && r.winnerId === state.myId;
+      if (iWon){
+        paw.classList.add("win");
+        status.textContent = "🎉 你中獎了！";
+        nameEl.textContent = "";
+        var accent = document.createElement("span");
+        accent.className = "accent"; accent.textContent = r.winnerName;
+        nameEl.appendChild(accent);
+        fortune.textContent = r.fortune || FORTUNES[0];
+      } else {
+        status.textContent = state.joined ? "這一輪的中獎者是" : "這一輪已經揭曉，中獎者是";
+        nameEl.textContent = "";
+        var accent2 = document.createElement("span");
+        accent2.className = "accent"; accent2.textContent = r.winnerName;
+        nameEl.appendChild(accent2);
+        fortune.textContent = personalFortune(r.drawId || "");
+      }
+      fortune.classList.add("show");
+      return;
+    }
+
+    /* waiting */
+    nameEl.textContent = "";
+    var n = Object.keys(state.people).length;
+    if (state.connFailed) status.textContent = "連線工具載入失敗，請確認網路後重新整理。";
+    else if (!state.connected) status.textContent = "連線中，稍等一下…";
+    else if (!state.joined) status.textContent = "輸入暱稱加入，等大家一起揭曉。";
+    else if (state.isHost) status.textContent = n < 2 ? "等大家加入，至少 2 人就能開始。" : "人差不多了，按下開始抽獎吧。";
+    else status.textContent = "已加入，等主辦開始抽獎。";
+  }
+
+  function applyResult(payload){
+    if (payload.phase === "drawing"){
+      if (state.phase === "drawing" && state.drawId === payload.drawId) return;
+      state.phase = "drawing"; state.drawId = payload.drawId; state.result = null;
+      renderStage(); renderHostButtons();
+      return;
+    }
+    if (payload.phase === "done"){
+      var isNew = !(state.phase === "done" && state.drawId === payload.drawId);
+      state.phase = "done"; state.drawId = payload.drawId; state.result = payload;
+      renderStage(); renderHostButtons();
+      if (isNew && state.joined && payload.winnerId === state.myId){
+        pawFireworks();
+        if (navigator.vibrate) navigator.vibrate([220,110,220,110,420]);
+      } else if (isNew && state.joined && navigator.vibrate){
+        navigator.vibrate(90);
+      }
+    }
+  }
+
+  /* ---------- 爪印煙火 ---------- */
+  function pawFireworks(){
+    var canvas = $("fx"), ctx = canvas.getContext("2d");
+    var W = canvas.width = window.innerWidth, H = canvas.height = window.innerHeight;
+    canvas.style.display = "block";
+    var colors = ["#ff8c28","#ffb35c","#38d6e8","#ffd27a","#f4f7ff"];
+    var parts = [];
+    for (var burst=0; burst<5; burst++){
+      var cx = W*(0.18+0.64*Math.random()), cy = H*(0.16+0.4*Math.random());
+      for (var i=0;i<26;i++){
+        var a = Math.random()*Math.PI*2, sp = 1.2+Math.random()*4.2;
+        parts.push({
+          x:cx, y:cy, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp-1.4,
+          size:9+Math.random()*17, rot:Math.random()*Math.PI*2, vr:(Math.random()-.5)*.22,
+          color:colors[randInt(colors.length)], life:0, max:85+Math.random()*55, delay:burst*16
+        });
+      }
+    }
+    function drawPaw(x,y,size,rot,color,alpha){
+      ctx.save(); ctx.translate(x,y); ctx.rotate(rot); ctx.globalAlpha = alpha;
+      ctx.fillStyle = color; var s = size/100; ctx.scale(s,s); ctx.translate(-50,-50);
+      var toes = [[50,66,21,16,0],[22,44,9,12,-.3],[40,30,9.5,13,-.1],[61,30,9.5,13,.1],[79,44,9,12,.3]];
+      toes.forEach(function(t){
+        ctx.save(); ctx.translate(t[0],t[1]); ctx.rotate(t[4]);
+        ctx.beginPath(); ctx.ellipse(0,0,t[2],t[3],0,0,Math.PI*2); ctx.fill(); ctx.restore();
+      });
+      ctx.restore();
+    }
+    var frame = 0;
+    (function tick(){
+      frame++;
+      ctx.clearRect(0,0,W,H);
+      var alive = false;
+      parts.forEach(function(p){
+        if (frame < p.delay){ alive = true; return; }
+        p.life++;
+        if (p.life > p.max) return;
+        alive = true;
+        p.x += p.vx; p.y += p.vy; p.vy += 0.055; p.vx *= 0.985; p.rot += p.vr;
+        drawPaw(p.x, p.y, p.size, p.rot, p.color, Math.max(0, 1 - p.life/p.max));
+      });
+      if (alive) requestAnimationFrame(tick);
+      else { ctx.clearRect(0,0,W,H); canvas.style.display = "none"; }
+    })();
+  }
+
+  /* ---------- MQTT ---------- */
+  function setConn(mode, text){
+    var el = $("connState");
+    el.className = "conn" + (mode === "on" ? " on" : mode === "off" ? " off" : "");
+    $("connText").textContent = text;
+  }
+
+  function loadMqttLib(cb){
+    if (window.mqtt) { cb(true); return; }
+    var idx = 0;
+    (function tryLoad(){
+      if (idx >= MQTT_CDNS.length){ cb(false); return; }
+      var s = document.createElement("script");
+      s.src = MQTT_CDNS[idx++];
+      s.integrity = MQTT_SRI;
+      s.crossOrigin = "anonymous";
+      s.onload = function(){ cb(!!window.mqtt); };
+      s.onerror = tryLoad;
+      document.head.appendChild(s);
+    })();
+  }
+
+  function publish(topicName, payload, retain){
+    if (!state.client || !state.connected) return false;
+    state.client.publish(topicName, payload, {qos:1, retain:!!retain});
+    return true;
+  }
+  function publishPresence(){
+    if (!state.joined) return;
+    publish(presenceTopic(state.myId),
+      JSON.stringify({id:state.myId, name:state.myName, host:state.isHost, ts:Date.now()}), true);
+    /* 本地先顯示自己，不等 broker 回送 */
+    state.people[state.myId] = {name:state.myName, host:state.isHost};
+    renderPeople();
+  }
+  function publishMeta(){
+    if (!state.isHost) return;
+    publish(topic("meta"),
+      JSON.stringify({expected:state.expected, hostName:state.myName, ts:Date.now()}), true);
+  }
+  function publishResultRaw(payload){ publish(topic("result"), payload, true); }
+
+  function leaveRoom(){
+    if (state.client){
+      try {
+        if (state.connected && state.joined)
+          state.client.publish(presenceTopic(state.myId), "", {qos:1, retain:true});
+      } catch(e){}
+      try { state.client.end(true); } catch(e){}
+      state.client = null; state.connected = false;
+    }
+  }
+
+  function connectMQTT(){
+    setConn("", "連線中…");
+    loadMqttLib(function(ok){
+      if (!ok){
+        state.connFailed = true;
+        setConn("off", "連線工具載入失敗");
+        toast("抽獎連線工具載入失敗，請確認網路後重新整理頁面。");
+        renderStage(); renderHostButtons();
+        return;
+      }
+      attemptBroker();
+    });
+  }
+
+  function attemptBroker(){
+    var url = BROKERS[state.brokerIdx % BROKERS.length];
+    setConn("", "連線中…");
+    var client = window.mqtt.connect(url, {
+      clientId: "jiexun-" + state.myId + "-" + randStr(6),
+      clean: true,
+      connectTimeout: 8000,
+      reconnectPeriod: 2500,
+      keepalive: 30,
+      will: { topic: presenceTopic(state.myId), payload: "", qos: 1, retain: true }
+    });
+    state.client = client;
+    var settled = false;      /* 這次嘗試是否已連上 */
+    var dropCount = 0;
+
+    var failTimer = setTimeout(function(){
+      if (!settled){
+        try { client.end(true); } catch(e){}
+        if (state.client === client){
+          state.brokerIdx++;
+          toast("這條連線不順，自動換一條試試。");
+          attemptBroker();
+        }
+      }
+    }, 9000);
+
+    client.on("connect", function(){
+      settled = true; dropCount = 0;
+      clearTimeout(failTimer);
+      state.connected = true; state.everConnected = true;
+      setConn("on", "已連線");
+      client.subscribe([topic("meta"), topic("result"), topic("presence/+")], {qos:1});
+      if (state.joined) publishPresence();
+      if (state.isHost && state.joined) publishMeta();
+      renderPeople(); renderStage(); renderHostButtons();
+    });
+
+    client.on("message", function(t, payloadBuf){
+      var text = payloadBuf.toString();
+      if (t === topic("meta")){
+        if (!text) return;
+        try {
+          var meta = JSON.parse(text);
+          if (!state.isHost || !state.joined){
+            state.expected = clampExpected(meta.expected);
+            renderHostExpected(); renderPeople();
+          }
+        } catch(e){}
+        return;
+      }
+      if (t === topic("result")){
+        if (!text){
+          if (state.phase !== "drawing" || !state.drawingLocally){
+            state.phase = "waiting"; state.result = null; state.drawId = "";
+            renderStage(); renderHostButtons();
+          }
+          return;
+        }
+        try { applyResult(JSON.parse(text)); } catch(e){}
+        return;
+      }
+      var prefix = topic("presence/");
+      if (t.indexOf(prefix) === 0){
+        var id = t.slice(prefix.length);
+        if (!text){
+          if (state.people[id]){ delete state.people[id]; renderPeople(); }
+          return;
+        }
+        try {
+          var p = JSON.parse(text);
+          var name = String(p.name || "").slice(0,16);
+          if (!name) return;
+          state.people[id] = {name:name, host:!!p.host};
+          renderPeople();
+        } catch(e){}
+      }
+    });
+
+    client.on("reconnect", function(){
+      state.connected = false;
+      setConn("", "重新連線中…");
+      renderHostButtons();
+      dropCount++;
+      if (settled && dropCount >= 6 && state.client === client){
+        /* 這台 broker 一直連不回來，換下一台 */
+        try { client.end(true); } catch(e){}
+        state.brokerIdx++;
+        toast("連線中斷，自動換一條連線。");
+        attemptBroker();
+      }
+    });
+    client.on("offline", function(){
+      state.connected = false;
+      setConn("", "重新連線中…");
+      renderHostButtons();
+    });
+    client.on("error", function(){
+      if (!settled){
+        clearTimeout(failTimer);
+        try { client.end(true); } catch(e){}
+        if (state.client === client){
+          state.brokerIdx++;
+          attemptBroker();
+        }
+      }
+    });
+    client.on("close", function(){
+      if (state.client === client && state.connected){
+        state.connected = false;
+        setConn("", "重新連線中…");
+        renderHostButtons();
+      }
+    });
+  }
+
+  /* ---------- 啟動 ---------- */
+  if (state.room){
+    showRoom();
+    connectMQTT();
+    if (!state.isHost) $("joinName").focus();
+  } else {
+    showCreate();
+  }
+})();
+</script>
+</body>
+</html>
