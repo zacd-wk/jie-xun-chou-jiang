@@ -110,6 +110,16 @@
   .conn .dot{width:10px; height:10px; border-radius:50%; background:#e8b13c; flex:0 0 10px;}
   .conn.on .dot{background:var(--ok); box-shadow:0 0 10px rgba(62,230,168,.8);}
   .conn.off .dot{background:var(--bad);}
+  .refresh-btn{
+    display:inline-flex; align-items:center; gap:7px; min-height:44px; padding:9px 18px;
+    border-radius:999px; cursor:pointer; font-family:inherit; font-size:15px; font-weight:900;
+    letter-spacing:.04em; color:var(--orange2);
+    background:linear-gradient(180deg,#4a2708,var(--brown)); border:2px solid var(--orange);
+  }
+  .refresh-btn:active{transform:scale(.96);}
+  .refresh-btn .ric{display:inline-block; font-size:17px; line-height:1;}
+  .refresh-btn.syncing .ric{animation:spin .7s linear infinite;}
+  @keyframes spin{to{transform:rotate(360deg);}}
   .share-row{display:flex; gap:10px; margin-top:14px;}
   .share-row input{flex:1; min-width:0; font-size:14px; min-height:48px; padding:10px 13px;}
   .count-row{display:flex; align-items:baseline; gap:10px; margin-top:6px; flex-wrap:wrap;}
@@ -251,7 +261,9 @@
     <div class="topbar" style="margin-top:14px;">
       <span class="room-chip">房間代碼 <b id="roomCode">------</b></span>
       <span class="conn" id="connState"><span class="dot"></span><span id="connText">連線中…</span></span>
+      <button type="button" class="refresh-btn" id="refreshBtn" aria-label="重新同步房間狀態"><span class="ric" aria-hidden="true">↻</span><span id="refreshLabel">刷新</span></button>
     </div>
+    <p class="desc" style="font-size:13px; margin-top:8px;">人數或名單沒同步時，按「刷新」重新同步，不會離開房間。</p>
 
     <!-- 主辦：分享連結 -->
     <div class="card hidden" id="shareCard">
@@ -401,7 +413,11 @@
     connected: false,
     leaving: false,
     everConnected: false,
-    drawingLocally: false
+    drawingLocally: false,
+    lastStateTs: 0,       /* 最後收到的主辦狀態時間，擋掉遲到的舊狀態 */
+    lastStatePublish: 0,
+    statePublishTimer: null,
+    refreshPending: false
   };
 
   function topic(kind){ return "jiexun-draw/v1/" + state.room + "/" + kind; }
@@ -483,7 +499,13 @@
     state.joined = true;
     renderJoinCard();
     publishPresence();
-    if (state.isHost) publishMeta();
+    if (state.isHost){ publishMeta(); publishState(true); }
+    else {
+      /* 加入當下主動跟主辦要完整狀態，不等 retained；連送幾次提高命中 */
+      publishSyncRequest();
+      setTimeout(publishSyncRequest, 600);
+      setTimeout(publishSyncRequest, 1500);
+    }
     renderPeople(); renderStage();
     toast(state.connected ? "加入成功，等主辦開始抽獎。" : "已加入，正在連線，連上後大家就看得到你。");
   });
@@ -521,6 +543,7 @@
     state.room = ""; state.isHost = false; state.joined = false; state.myName = "";
     state.people = {}; state.phase = "waiting"; state.result = null; state.drawId = "";
     state.expected = null; state.metaKnown = false; state.leaving = false;
+    state.lastStateTs = 0; state.lastStatePublish = 0; state.refreshPending = false;
     state.myId = "u" + randStr(10);
     try { history.replaceState(null, "", location.pathname); } catch(e){}
     showCreate();
@@ -537,7 +560,7 @@
     var base = state.expected == null ? 10 : state.expected;
     state.expected = clampExpected(base + delta);
     state.metaKnown = true;   /* 主辦主動修改，才允許 publish 新 meta */
-    renderHostExpected(); renderPeople(); publishMeta();
+    renderHostExpected(); renderPeople(); publishMeta(); publishState(true);
   }
   $("hostExpMinus").addEventListener("click", function(){ hostAdjustExpected(-1); });
   $("hostExpPlus").addEventListener("click", function(){ hostAdjustExpected(1); });
@@ -548,7 +571,7 @@
     if (!state.connected){ toast("還沒連上線，稍等一下再試。"); return; }
     publishResultRaw("");
     state.phase = "waiting"; state.result = null; state.drawId = "";
-    renderStage(); renderHostButtons();
+    renderStage(); renderHostButtons(); publishState(true);
     toast("結果清除了，回到等待狀態。");
   });
 
@@ -583,7 +606,7 @@
       state.drawId = randStr(10);
       state.phase = "drawing"; state.result = null; state.drawingLocally = true;
       publishResultRaw(JSON.stringify({phase:"drawing", drawId:state.drawId, ts:Date.now()}));
-      renderStage(); renderHostButtons();
+      renderStage(); renderHostButtons(); publishState(true);
       cycleNames(1600, function(){
         /* 按下抽獎後才在此刻隨機決定，不事先固定 */
         var currentIds = Object.keys(state.people);
@@ -598,6 +621,7 @@
         publishResultRaw(JSON.stringify(payload));
         state.drawingLocally = false;
         applyResult(payload);
+        publishState(true); /* 結果也放進定期狀態，錯過揭曉訊息的人靠 state 補上 */
       });
     }
 
@@ -605,7 +629,7 @@
       /* 先清除 retained 結果，再重新抽 */
       publishResultRaw("");
       state.phase = "waiting"; state.result = null;
-      renderStage(); renderHostButtons();
+      renderStage(); renderHostButtons(); publishState(true);
       toast("清除上一輪結果，重新抽獎。");
       setTimeout(begin, 400);
     } else begin();
@@ -730,6 +754,7 @@
   }
 
   function applyResult(payload){
+    if (payload.ts && payload.ts > state.lastStateTs) state.lastStateTs = payload.ts;
     if (payload.phase === "drawing"){
       if (state.phase === "drawing" && state.drawId === payload.drawId) return;
       state.phase = "drawing"; state.drawId = payload.drawId; state.result = null;
@@ -839,6 +864,152 @@
   }
   function publishResultRaw(payload){ publish(topic("result"), payload, true); }
 
+  /* ---------- 完整狀態同步（不依賴 retained） ----------
+     retained 在實測中不可靠：後進房間的人收不到先前的 meta/presence。
+     改由主辦定期（每 3 秒）publish 完整狀態到 state topic，
+     參加者定期 publish sync-request，主辦收到立即重送。 */
+  function publishState(force){
+    if (!state.isHost || !state.joined || !state.metaKnown || state.expected == null) return false;
+    if (!state.client || !state.connected) return false;
+    var now = Date.now();
+    if (!force && now - state.lastStatePublish < 400){
+      /* 節流：多人同時要同步時合併成一次稍後送出 */
+      if (!state.statePublishTimer){
+        state.statePublishTimer = setTimeout(function(){
+          state.statePublishTimer = null; publishState(true);
+        }, 420);
+      }
+      return false;
+    }
+    state.lastStatePublish = now;
+    if (state.joined) state.people[state.myId] = {name:state.myName, host:true};
+    var people = Object.keys(state.people).map(function(id){
+      return {id:id, name:state.people[id].name, host:!!state.people[id].host};
+    });
+    var payload = {
+      expected: state.expected,
+      hostId: state.myId,
+      people: people,
+      phase: state.phase,
+      drawId: state.drawId || "",
+      result: (state.phase === "done" && state.result) ? state.result : null,
+      ts: now
+    };
+    return publish(topic("state"), JSON.stringify(payload), false);
+  }
+
+  function publishSyncRequest(){
+    if (state.isHost || !state.room) return false;
+    return publish(topic("sync"),
+      JSON.stringify({id:state.myId, name:state.myName || "", joined:state.joined, ts:Date.now()}), false);
+  }
+
+  function publishPresenceRaw(){
+    if (!state.joined) return;
+    publish(presenceTopic(state.myId),
+      JSON.stringify({id:state.myId, name:state.myName, host:state.isHost, ts:Date.now()}), true);
+  }
+
+  /* 參加者收到主辦完整狀態：以主辦為準更新人數、名單與結果 */
+  function applyState(payload){
+    if (state.isHost) return; /* 主辦自己就是權威，不被別人的 state 蓋掉 */
+    if (!payload || typeof payload !== "object") return;
+    var ts = parseInt(payload.ts, 10) || 0;
+    if (ts && ts < state.lastStateTs) return; /* 遲到的舊狀態不覆寫新結果 */
+    if (ts) state.lastStateTs = ts;
+
+    var exp = parseInt(payload.expected, 10);
+    if (!isNaN(exp)){
+      state.expected = clampExpected(exp);
+      state.metaKnown = true;
+      renderHostExpected();
+    }
+    if (Array.isArray(payload.people)){
+      var next = {};
+      payload.people.slice(0, 99).forEach(function(p){
+        if (!p || !p.id) return;
+        var name = String(p.name || "").slice(0, 16);
+        if (!name) return;
+        next[String(p.id)] = {name:name, host:!!p.host};
+      });
+      /* 主辦名單還沒包含自己時先保留自己，自己的標記不消失 */
+      if (state.joined){
+        next[state.myId] = {name:state.myName, host:false};
+      }
+      state.people = next;
+    }
+    renderPeople();
+
+    if (payload.phase === "done" && payload.result){
+      applyResult(payload.result);
+    } else if (payload.phase === "drawing" && payload.drawId){
+      applyResult({phase:"drawing", drawId:payload.drawId, ts:ts});
+    } else if (payload.phase === "waiting" && state.phase !== "waiting" && !state.drawingLocally){
+      state.phase = "waiting"; state.result = null; state.drawId = "";
+      renderStage(); renderHostButtons();
+    }
+
+    if (state.refreshPending){
+      state.refreshPending = false;
+      setRefreshLabel("✓ 已同步", 1400);
+    }
+  }
+
+  /* ---------- 刷新按鈕（主辦與參加者都有） ---------- */
+  var refreshLabelTimer = null;
+  function setRefreshLabel(text, revertMs){
+    $("refreshLabel").textContent = text;
+    $("refreshBtn").classList.toggle("syncing", text.indexOf("同步中") === 0);
+    clearTimeout(refreshLabelTimer);
+    if (revertMs) refreshLabelTimer = setTimeout(function(){
+      $("refreshLabel").textContent = "刷新";
+      $("refreshBtn").classList.remove("syncing");
+    }, revertMs);
+  }
+  $("refreshBtn").addEventListener("click", function(){
+    if (!state.connected){
+      setRefreshLabel("重新連線中…", 1800);
+      toast("還沒連上線，連上後會自動重新同步。");
+      return;
+    }
+    if (state.isHost){
+      publishPresenceRaw(); publishMeta();
+      publishState(true);
+      setRefreshLabel("✓ 已同步", 1400);
+      toast("已重新送出最新人數與名單給大家。");
+    } else {
+      state.refreshPending = true;
+      publishPresenceRaw();
+      publishSyncRequest();
+      setTimeout(publishSyncRequest, 700);
+      setRefreshLabel("同步中…", 2600);
+      toast("正在跟主辦要最新人數與名單…");
+      setTimeout(function(){
+        if (state.refreshPending){
+          state.refreshPending = false;
+          setRefreshLabel("刷新", 0);
+          toast("還沒收到主辦的同步，請確認主辦手機還開著這一頁，再按一次刷新。");
+        }
+      }, 3000);
+    }
+  });
+
+  /* ---------- 定期同步：每 3 秒 ----------
+     主辦重送完整狀態；參加者送 sync-request 並重送自己的 presence，
+     任何一支手機漏收訊息，下一輪就會補齊。 */
+  setInterval(function(){
+    if (!state.room || !state.client || !state.connected || state.leaving) return;
+    if (state.isHost){
+      if (!state.joined) return;
+      publishPresenceRaw();
+      publishMeta();
+      publishState(false);
+    } else {
+      publishSyncRequest();
+      if (state.joined) publishPresenceRaw();
+    }
+  }, 3000);
+
   function leaveRoom(){
     state.leaving = true;
     if (state.client){
@@ -884,11 +1055,13 @@
       setConn("on", "已連線");
       /* 每次（重新）連上都重新訂閱：參加者加入前也訂閱，先看到
          正確預計人數與已加入名單；retained meta/presence 會在此送達 */
-      client.subscribe([topic("meta"), topic("result"), topic("presence/+")], {qos:1}, function(){
+      client.subscribe([topic("meta"), topic("result"), topic("presence/+"), topic("state"), topic("sync")], {qos:1}, function(){
         if (state.client !== client || state.leaving || !state.connected) return;
-        /* 訂閱完成後重新 publish 自己的 presence 與（主辦）meta，恢復同步 */
+        /* 訂閱完成後重新 publish 自己的 presence 與（主辦）meta，恢復同步；
+           不依賴 retained：主辦直接重送完整狀態，參加者主動要狀態 */
         if (state.joined) publishPresence();
-        if (state.isHost && state.joined) publishMeta();
+        if (state.isHost && state.joined){ publishMeta(); publishState(true); }
+        if (!state.isHost) publishSyncRequest();
         renderPeople(); renderStage(); renderHostButtons();
       });
       renderPeople(); renderStage(); renderHostButtons();
@@ -922,11 +1095,24 @@
         try { applyResult(JSON.parse(text)); } catch(e){}
         return;
       }
+      if (t === topic("state")){
+        if (!text) return;
+        try { applyState(JSON.parse(text)); } catch(e){}
+        return;
+      }
+      if (t === topic("sync")){
+        /* 主辦收到參加者的同步請求，立即重送完整狀態 */
+        if (state.isHost && state.joined) publishState(false);
+        return;
+      }
       var prefix = topic("presence/");
       if (t.indexOf(prefix) === 0){
         var id = t.slice(prefix.length);
         if (!text){
-          if (state.people[id]){ delete state.people[id]; renderPeople(); }
+          if (state.people[id]){
+            delete state.people[id]; renderPeople();
+            if (state.isHost && state.joined) publishState(false);
+          }
           return;
         }
         try {
@@ -935,6 +1121,7 @@
           if (!name) return;
           state.people[id] = {name:name, host:!!p.host};
           renderPeople();
+          if (state.isHost && state.joined && id !== state.myId) publishState(false);
         } catch(e){}
       }
     });
